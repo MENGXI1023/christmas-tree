@@ -417,7 +417,7 @@
     const TREE_H = 4.58;
     const TOP_Y = BASE_Y + TREE_H;
     const BASE_R = 1.74;
-    const STAR_Y = TOP_Y + 0.38;
+    const STAR_Y = TOP_Y + 0.36;
 
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     let dpr = 1;
@@ -489,7 +489,7 @@
     }
 
     /* -------------------------------------------------------------- */
-    /*  Background: violet aurora, crescent moon, winter night         */
+    /*  Background: violet aurora, winter night                       */
     /* -------------------------------------------------------------- */
 
     const bgProgram = program(`
@@ -502,7 +502,6 @@
     `, `
       precision highp float;
       varying vec2 vUv;
-      uniform vec2 uRes;
       uniform float uTime;
 
       float hash21(vec2 p) {
@@ -536,7 +535,6 @@
 
       void main() {
         vec2 uv = vUv;
-        float aspect = uRes.x / max(uRes.y, 1.0);
 
         // Deep aubergine night.
         vec3 col = vec3(0.0060, 0.0032, 0.0120);
@@ -558,19 +556,6 @@
                       * (1.0 - smoothstep(0.82, 0.99, uv.y));
         vec3 auroraCol = mix(vec3(0.18, 0.07, 0.36), vec3(0.46, 0.14, 0.36), smoothstep(0.30, 0.90, uv.y));
         col += auroraCol * curtain * (0.20 + 0.34 * n2);
-
-        // A quiet champagne crescent, upper right.
-        vec2 mc = uv - vec2(0.81, 0.76);
-        vec2 mp = mc * vec2(aspect, 1.0);
-        float md = length(mp);
-        float disc = 1.0 - smoothstep(0.070, 0.083, md);
-        vec2 cutp = mp - vec2(0.040, 0.030);
-        float cut = 1.0 - smoothstep(0.062, 0.075, length(cutp));
-        float moon = clamp(disc - cut, 0.0, 1.0);
-        float moonGlow = exp(-md * md * 64.0) * 0.12;
-        vec3 moonCol = mix(vec3(0.55, 0.40, 0.24), vec3(0.95, 0.80, 0.55), smoothstep(0.02, 0.08, md));
-        col += moonCol * moon * 0.58;
-        col += vec3(0.34, 0.22, 0.11) * moonGlow;
 
         // A barely-there column of starlight.
         float beam = exp(-abs(uv.x - 0.5) * 22.0) * smoothstep(0.22, 0.95, uv.y);
@@ -594,7 +579,7 @@
       -1, -1,  3, -1,  -1, 3
     ]), gl.STATIC_DRAW);
     const bgLoc = gl.getAttribLocation(bgProgram, 'aPos');
-    const bgUniforms = uniformMap(bgProgram, ['uRes', 'uTime']);
+    const bgUniforms = uniformMap(bgProgram, ['uTime']);
 
     /* -------------------------------------------------------------- */
     /*  Sky stars                                                     */
@@ -942,27 +927,69 @@
     }
 
     /* -------------------------------------------------------------- */
-    /*  Gilded star topper and its dust halo                          */
+    /*  Three-dimensional crystal star                                  */
     /* -------------------------------------------------------------- */
 
-    // Central gilded star. Kind 3 uses the star shader.
-    points.push(0, STAR_Y, 0, 1.00, 0.84, 0.56, 120, Math.random(), 3, 0);
+    // Same six-vertex crystal construction as the original Kafka page.
+    // The edges are white-violet with occasional champagne glints.
+    const sv = [
+      [0, 0.34, 0],
+      [0, -0.25, 0],
+      [0.115, 0, 0],
+      [-0.115, 0, 0],
+      [0, 0, 0.095],
+      [0, 0, -0.095]
+    ];
+    const edges = [
+      [0, 2], [0, 3], [0, 4], [0, 5],
+      [1, 2], [1, 3], [1, 4], [1, 5],
+      [2, 4], [4, 3], [3, 5], [5, 2]
+    ];
 
-    // A small orbit of dust around the star. Kind 4 rotates slowly.
-    for (let i = 0; i < 190; i++) {
-      const y = rand(-0.42, 0.50);
-      const rad = Math.sqrt(Math.max(0.001, 1 - Math.abs(y) / 0.58)) * rand(0.06, 0.38);
+    function addCrystal(x, y, z, cr, cg, cb, size, phase) {
+      points.push(x, y + STAR_Y, z, cr, cg, cb, size, phase, 4, 0);
+    }
+
+    edges.forEach(([ia, ib], ei) => {
+      const a = sv[ia], b = sv[ib];
+      for (let i = 0; i < 39; i++) {
+        const t = (i + rand(0.1, 0.9)) / 39;
+        const jitter = rand(-0.0022, 0.0022);
+        const c = rand(0.48, 1.0);
+        const gold = Math.random() < 0.30;
+        addCrystal(
+          a[0] + (b[0] - a[0]) * t + jitter,
+          a[1] + (b[1] - a[1]) * t + jitter,
+          a[2] + (b[2] - a[2]) * t + jitter,
+          gold ? 0.98 * c + 0.02 : 0.94 * c + 0.05,
+          gold ? 0.78 * c + 0.04 : 0.88 * c + 0.05,
+          gold ? 0.46 * c + 0.03 : 1.00 * c + 0.02,
+          rand(1.0, 2.2), Math.random()
+        );
+      }
+      // A glint at each point of the crystal.
+      if (ei < 4) {
+        addCrystal(b[0], b[1], b[2], 0.98, 0.86, 0.64, rand(3.6, 5.4), Math.random());
+      }
+    });
+
+    // Dust suspended inside the crystal.
+    for (let i = 0; i < 120; i++) {
+      const y = rand(-0.23, 0.32);
+      const r = (1 - Math.abs(y) / 0.34) * rand(0, 0.08);
       const a = rand(0, TAU);
-      const c = Math.random() < 0.42 ? PALETTE.goldLight : PALETTE.frost;
-      const b = rand(0.55, 1.0);
-      points.push(
-        Math.cos(a) * rad,
-        STAR_Y + y,
-        Math.sin(a) * rad,
-        c[0] * b, c[1] * b, c[2] * b,
-        rand(0.7, 1.6), Math.random(), 4, rand(0.2, 0.6)
+      const gold = Math.random() < 0.35;
+      addCrystal(
+        Math.cos(a) * r, y, Math.sin(a) * r,
+        gold ? 0.98 : 0.82,
+        gold ? 0.78 : 0.72,
+        gold ? 0.48 : 1.00,
+        rand(0.7, 1.6), Math.random()
       );
     }
+
+    // The central flare. Kind 3 uses the four-ray flare shader.
+    points.push(0, STAR_Y, 0, 0.96, 0.68, 0.60, 104, Math.random(), 3, 0);
 
     const sceneArray = new Float32Array(points);
     const sceneBuffer = gl.createBuffer();
@@ -1091,21 +1118,18 @@
         float r = length(q) * 2.0;
         if (r > 1.0) discard;
 
-        // The gilded star: a crisp five-point star, a hot core and soft rays.
+        // The central starburst at the heart of the crystal.
         if (vKind > 2.5 && vKind < 3.5) {
-          float l = length(q);
-          float angle = atan(q.y, q.x) + 1.5707963;
-          float folded = mod(angle + 0.6283185, 1.2566371) - 0.6283185;
-          float sector = clamp(abs(folded) / 0.6283185, 0.0, 1.0);
-          float starRadius = mix(0.31, 0.125, sector);
-          float shape = 1.0 - smoothstep(starRadius - 0.012, starRadius + 0.008, l);
-          float core = exp(-l * l * 50.0);
-          float halo = exp(-l * l * 5.0);
-          float rays = exp(-abs(q.y) * 45.0) * exp(-abs(q.x) * 2.2)
-                     + exp(-abs(q.x) * 45.0) * exp(-abs(q.y) * 2.2);
-          float edgeFade = 1.0 - smoothstep(0.40, 0.50, l);
-          float a = (shape * 1.00 + core * 0.55 + halo * 0.20 + rays * 0.16) * edgeFade * vAlpha;
-          vec3 col = mix(vColor, vec3(1.0, 0.97, 0.90), clamp(shape * 0.35 + core * 0.65, 0.0, 1.0));
+          float core = exp(-r * r * 42.0);
+          float ax = abs(q.x);
+          float ay = abs(q.y);
+          float rays = exp(-ay * 95.0) * exp(-ax * 2.9)
+                     + exp(-ax * 95.0) * exp(-ay * 2.9);
+          float diag = exp(-abs(q.x - q.y) * 110.0) * exp(-abs(q.x + q.y) * 3.4)
+                     + exp(-abs(q.x + q.y) * 110.0) * exp(-abs(q.x - q.y) * 3.4);
+          float a = (core * 1.7 + rays * 0.75 + diag * 0.22)
+                  * (1.0 - smoothstep(0.40, 0.50, r)) * vAlpha;
+          vec3 col = mix(vColor, vec3(1.0, 0.96, 0.86), clamp(core * 0.55, 0.0, 1.0));
           gl_FragColor = vec4(col * a, a);
           return;
         }
@@ -1585,7 +1609,6 @@
       gl.bindBuffer(gl.ARRAY_BUFFER, bgBuffer);
       gl.enableVertexAttribArray(bgLoc);
       gl.vertexAttribPointer(bgLoc, 2, gl.FLOAT, false, 0, 0);
-      gl.uniform2f(bgUniforms.uRes, canvas.width, canvas.height);
       gl.uniform1f(bgUniforms.uTime, time);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       gl.disableVertexAttribArray(bgLoc);
